@@ -5,7 +5,3 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     uses: geode-sdk/build-geode-mod/.github/workflows/main.yml@main
-    with:
-      target:
-        - win
-        - android64
