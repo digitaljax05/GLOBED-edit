@@ -15,10 +15,20 @@ jobs:
 
       - name: Install Geode CLI
         run: |
-          RELEASE_URL=$(curl -s https://api.github.com/repos/geode-sdk/cli/releases/latest | grep "browser_download_url.*linux.*zip" | cut -d '"' -f 4 | head -n 1)
-          curl -L "$RELEASE_URL" -o geode-cli.zip
-          unzip -o geode-cli.zip -d /usr/local/bin
-          chmod +x /usr/local/bin/geode
+          RELEASE_JSON=$(curl -s https://api.github.com/repos/geode-sdk/cli/releases/latest)
+          RELEASE_URL=$(echo "$RELEASE_JSON" | grep -oE 'https://[^"]*(linux|x86_64|amd64)[^"]*\.zip' | head -n 1)
+          if [ -z "$RELEASE_URL" ]; then
+            echo "Assets disponibles:"
+            echo "$RELEASE_JSON" | grep '"name":'
+            exit 1
+          fi
+          echo "Descargando: $RELEASE_URL"
+          curl -fL "$RELEASE_URL" -o geode-cli.zip
+          unzip -o geode-cli.zip -d /tmp/geode-cli
+          CLI_BIN=$(find /tmp/geode-cli -type f -name "geode" | head -n 1)
+          sudo mv "$CLI_BIN" /usr/local/bin/geode
+          sudo chmod +x /usr/local/bin/geode
+          file /usr/local/bin/geode || true
           geode --version
 
       - name: Install Geode SDK
