@@ -29,17 +29,35 @@ jobs:
           } else {
             Copy-Item -Path $outPath -Destination "C:\geode-cli\geode.exe" -Force
           }
-          Get-ChildItem "C:\geode-cli" -Recurse | Select-Object -First 10
           $cliDir = (Get-ChildItem "C:\geode-cli" -Filter "geode.exe" -Recurse | Select-Object -First 1).DirectoryName
           if (-not $cliDir) { $cliDir = "C:\geode-cli" }
           echo $cliDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Install Geode SDK
+        shell: pwsh
+        run: |
+          $sdkDir = "C:\geode-sdk"
+          New-Item -ItemType Directory -Path $sdkDir -Force | Out-Null
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/geode-sdk/geode/releases/latest" -Headers @{ "User-Agent" = "github-actions" }
+          $asset = $release.assets | Where-Object { $_.name -match "sdk|windows|win" -and $_.name -match "\.(zip|tar\.gz)$" } | Select-Object -First 1
+          if (-not $asset) {
+            $asset = $release.assets | Select-Object -First 1
+          }
+          $zipPath = Join-Path $env:RUNNER_TEMP $asset.name
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipPath
+          Expand-Archive -Path $zipPath -DestinationPath $sdkDir -Force
+          $sdkRoot = (Get-ChildItem $sdkDir -Filter "CMakeLists.txt" -Recurse | Select-Object -First 1).DirectoryName
+          if (-not $sdkRoot) { $sdkRoot = $sdkDir }
+          "GEODE_SDK=$sdkRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Build for Windows
         shell: pwsh
         run: |
+          if (Test-Path "build") { Remove-Item "build" -Recurse -Force }
           geode --version
+          echo "GEODE_SDK=$env:GEODE_SDK"
           geode build --platform win
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: mod-win
           path: build/*.geode
+concurrency:
