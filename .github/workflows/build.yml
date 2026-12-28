@@ -1,43 +1,3 @@
-
-name: Build Geode Mod Android64
-
-on:
-  push:
-    branches:
-      - "**"
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  build:
-    name: Build Android64
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y curl unzip cmake ninja-build jq git
-
-      - name: Setup Android NDK
-        uses: nttld/setup-ndk@v1
-        with:
-          ndk-version: r26d
-          add-to-path: true
-
-      - name: Set Android NDK environment
-        shell: bash
-        run: |
-          echo "ANDROID_NDK_ROOT=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
-
       - name: Install Geode CLI
         shell: bash
         run: |
@@ -45,28 +5,31 @@ jobs:
 
           ARCH="$(uname -m)"
           if [ "$ARCH" != "x86_64" ]; then
-            echo "Error: Expected x86_64, got $ARCH"
+            echo "Expected Linux x86_64, got $ARCH"
             exit 1
           fi
 
           RELEASE_URL="https://api.github.com/repos/geode-sdk/cli/releases/latest"
 
-          ASSET_URL="$(curl -fsSL "$RELEASE_URL" | jq -r '.assets[] | select(.name | test("linux.*(x86_64|x86-64)|(x86_64|x86-64).*linux"; "i")) | select(.name | test("arm|aarch64"; "i") | not) | select(.name | endswith(".zip") or endswith(".tar.gz")) | .browser_download_url' | head -n 1)"
+          ASSET_URL="$(curl -fsSL "$RELEASE_URL" | jq -r '
+            .assets[]
+            | select(.name | test("-linux\\.zip$"; "i"))
+            | select(.name | test("arm|aarch64"; "i") | not)
+            | .browser_download_url
+          ' | head -n 1)"
 
           if [ -z "$ASSET_URL" ]; then
-            echo "No Linux x86_64 CLI archive found."
+            echo "Linux x86_64 CLI archive not found."
             exit 1
           fi
 
+          echo "Downloading: $ASSET_URL"
+
           mkdir -p "$HOME/geode-cli"
 
-          curl -fsSL "$ASSET_URL" -o "$RUNNER_TEMP/geode-cli-archive"
+          curl -fsSL "$ASSET_URL" -o "$RUNNER_TEMP/geode-cli.zip"
 
-          if [[ "$ASSET_URL" == *.zip ]]; then
-            unzip -o "$RUNNER_TEMP/geode-cli-archive" -d "$HOME/geode-cli"
-          else
-            tar -xzf "$RUNNER_TEMP/geode-cli-archive" -C "$HOME/geode-cli"
-          fi
+          unzip -o "$RUNNER_TEMP/geode-cli.zip" -d "$HOME/geode-cli"
 
           GEODE_BIN="$(find "$HOME/geode-cli" -type f -name geode -print -quit)"
 
@@ -77,60 +40,3 @@ jobs:
 
           chmod +x "$GEODE_BIN"
           echo "$(dirname "$GEODE_BIN")" >> "$GITHUB_PATH"
-
-      - name: Verify Geode CLI
-        run: |
-          geode --version
-
-      - name: Install Geode SDK
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          SDK_PATH="$HOME/geode-sdk"
-
-          git clone --depth 1 https://github.com/geode-sdk/geode.git "$SDK_PATH"
-
-          echo "GEODE_SDK=$SDK_PATH" >> "$GITHUB_ENV"
-
-      - name: Verify SDK and NDK
-        run: |
-          echo "GEODE_SDK=$GEODE_SDK"
-          echo "ANDROID_NDK_ROOT=$ANDROID_NDK_ROOT"
-
-          test -d "$GEODE_SDK"
-          test -d "$ANDROID_NDK_ROOT"
-
-      - name: Install Android64 binaries
-        run: |
-          geode sdk install-binaries -p android64
-
-      - name: Build Android64
-        run: |
-          geode build -p android64
-
-      - name: Verify build output
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [ ! -d "build-android64" ]; then
-            echo "build-android64 directory not found."
-            exit 1
-          fi
-
-          if ! find build-android64 -type f -name "*.geode" -print -quit | grep -q .; then
-            echo "No .geode files found."
-            exit 1
-          fi
-
-          echo "Build successful!"
-          find build-android64 -type f -name "*.geode"
-
-      - name: Upload Android64 artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: geode-android64
-          path: build-android64/*.geode
-          if-no-files-found: error
-          retention-days: 14
