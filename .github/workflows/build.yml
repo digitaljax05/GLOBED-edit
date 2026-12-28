@@ -42,10 +42,10 @@ jobs:
           if (Test-Path "build") { Remove-Item "build" -Recurse -Force }
           geode --version
           echo "GEODE_SDK=$env:GEODE_SDK"
+          geode sdk install-binaries
           geode build --platform win
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: mod-win
           path: build/*.geode
-  
