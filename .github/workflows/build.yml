@@ -15,11 +15,24 @@ jobs:
 
       - name: Install Geode CLI
         run: |
-          RELEASE_JSON=$(curl -s https://api.github.com/repos/geode-sdk/cli/releases/latest)
-          RELEASE_URL=$(echo "$RELEASE_JSON" | grep -oE 'https://[^"]*(linux|x86_64|amd64)[^"]*\.zip' | head -n 1)
-          if [ -z "$RELEASE_URL" ]; then
-            echo "Assets disponibles:"
-            echo "$RELEASE_JSON" | grep '"name":'
+          RELEASE_URL=$(python3 -c '
+import json, urllib.request
+req = urllib.request.Request(
+    "https://api.github.com/repos/geode-sdk/cli/releases/latest",
+    headers={"User-Agent": "github-actions"}
+)
+data = json.loads(urllib.request.urlopen(req).read().decode())
+assets = data.get("assets", [])
+for a in assets:
+    name = a.get("name", "").lower()
+    if "linux" in name and name.endswith(".zip") and "arm" not in name and "aarch64" not in name:
+        print(a["browser_download_url"])
+        break
+else:
+    print("ASSETS:", [a.get("name") for a in assets])
+')
+          if [[ "$RELEASE_URL" == ASSETS:* ]] || [ -z "$RELEASE_URL" ]; then
+            echo "$RELEASE_URL"
             exit 1
           fi
           echo "Descargando: $RELEASE_URL"
@@ -55,3 +68,4 @@ jobs:
         with:
           name: mod-android64
           path: build-android64/*.geode
+p
