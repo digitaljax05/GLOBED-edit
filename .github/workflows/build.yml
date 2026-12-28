@@ -12,12 +12,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Setup Geode CLI
-        uses: geode-sdk/setup-geode@v1
+      - name: Install Geode CLI
+        shell: pwsh
+        run: |
+          $release = Invoke-RestMethod "https://api.github.com/repos/geode-sdk/cli/releases/latest"
+          $asset = $release.assets | Where-Object { $_.name -match "win.*\.zip$" } | Select-Object -First 1
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "geode-cli.zip"
+          Expand-Archive -Path "geode-cli.zip" -DestinationPath "C:\geode-cli" -Force
+          echo "C:\geode-cli" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Build for Windows
-        run: geode build --platform win
+        shell: pwsh
+        run: |
+          geode --version
+          geode build --platform win
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: mod-win
           path: build/*.geode
+    
