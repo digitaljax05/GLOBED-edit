@@ -15,11 +15,24 @@ jobs:
       - name: Install Geode CLI
         shell: pwsh
         run: |
-          $release = Invoke-RestMethod "https://api.github.com/repos/geode-sdk/cli/releases/latest"
-          $asset = $release.assets | Where-Object { $_.name -match "win.*\.zip$" } | Select-Object -First 1
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "geode-cli.zip"
-          Expand-Archive -Path "geode-cli.zip" -DestinationPath "C:\geode-cli" -Force
-          echo "C:\geode-cli" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/geode-sdk/cli/releases/latest" -Headers @{ "User-Agent" = "github-actions" }
+          $asset = $release.assets | Where-Object { $_.name -match "(win|windows).*\.(zip|exe)$" } | Select-Object -First 1
+          if (-not $asset) {
+            Write-Error "No se encontró asset de Windows en la release de Geode CLI."
+            exit 1
+          }
+          $outPath = Join-Path $env:RUNNER_TEMP $asset.name
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $outPath
+          New-Item -ItemType Directory -Path "C:\geode-cli" -Force | Out-Null
+          if ($asset.name -match "\.zip$") {
+            Expand-Archive -Path $outPath -DestinationPath "C:\geode-cli" -Force
+          } else {
+            Copy-Item -Path $outPath -Destination "C:\geode-cli\geode.exe" -Force
+          }
+          Get-ChildItem "C:\geode-cli" -Recurse | Select-Object -First 10
+          $cliDir = (Get-ChildItem "C:\geode-cli" -Filter "geode.exe" -Recurse | Select-Object -First 1).DirectoryName
+          if (-not $cliDir) { $cliDir = "C:\geode-cli" }
+          echo $cliDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Build for Windows
         shell: pwsh
         run: |
@@ -30,4 +43,3 @@ jobs:
         with:
           name: mod-win
           path: build/*.geode
-    
